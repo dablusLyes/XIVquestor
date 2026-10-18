@@ -18,23 +18,29 @@ import {
   type Quest,
 } from './lib/msq';
 import { jobByKey, type Job } from './lib/jobs';
+import type { SearchResult } from './lib/search';
 
-// ?quest=<id> shows an MSQ quest; ?jobs shows the job list and ?jobs=<key> one job's quests.
+// ?quest=<id> shows an MSQ quest; ?jobs shows the job list and ?jobs=<key> one job's quests,
+// with &q=<id> highlighting one of them (set when a job quest is picked from search).
 interface Route {
   quest: Quest | null;
   jobs: boolean;
   job: Job | null;
+  highlight?: number;
 }
 
 function routeFromUrl(): Route {
   const params = new URLSearchParams(location.search);
-  if (params.has('jobs')) return { quest: null, jobs: true, job: jobByKey.get(params.get('jobs') ?? '') ?? null };
+  if (params.has('jobs')) {
+    const job = jobByKey.get(params.get('jobs') ?? '') ?? null;
+    return { quest: null, jobs: true, job, highlight: Number(params.get('q')) || undefined };
+  }
   return { quest: questById.get(Number(params.get('quest'))) ?? null, jobs: false, job: null };
 }
 
 export default function App() {
   const [route, setRoute] = useState<Route>(routeFromUrl);
-  const { quest, jobs, job } = route;
+  const { quest, jobs, job, highlight } = route;
 
   useEffect(() => {
     const onPop = () => setRoute(routeFromUrl());
@@ -58,11 +64,17 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const selectJob = useCallback((key: string | null) => {
-    setRoute({ quest: null, jobs: true, job: key ? jobByKey.get(key) ?? null : null });
-    history.pushState(null, '', key ? `?jobs=${key}` : '?jobs');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const selectJob = useCallback((key: string | null, questId?: number) => {
+    setRoute({ quest: null, jobs: true, job: key ? jobByKey.get(key) ?? null : null, highlight: questId });
+    history.pushState(null, '', key ? `?jobs=${key}${questId ? `&q=${questId}` : ''}` : '?jobs');
+    // A highlighted quest scrolls itself into view instead.
+    if (!questId) window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
+
+  const onSearch = useCallback(
+    (r: SearchResult) => (r.kind === 'msq' ? select(r.quest) : selectJob(r.job.key, r.quest.id)),
+    [select, selectJob],
+  );
 
   const goHome = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -92,11 +104,9 @@ export default function App() {
               </span>
             </span>
           </a>
-          {quest && (
-            <div className="masthead-search">
-              <SearchBox onSelect={select} />
-            </div>
-          )}
+          <div className="masthead-search">
+            <SearchBox onSelect={onSearch} shortcut />
+          </div>
         </div>
       </header>
 
@@ -161,14 +171,14 @@ export default function App() {
       <div className="wrap page">
         <h1 className="pill">{jobs ? 'Job Quests' : 'Main Scenario Progress'}</h1>
         {jobs ? (
-          <JobQuests job={job} onSelectJob={selectJob} />
+          <JobQuests job={job} highlight={highlight} onSelectJob={selectJob} />
         ) : (
           <div className="columns">
             <main>
               {quest ? (
                 <QuestDetail key={quest.id} quest={quest} onSelect={select} />
               ) : (
-                <Home onSelect={select} />
+                <Home onSelect={select} onSearch={onSearch} />
               )}
             </main>
             <aside>
@@ -201,7 +211,7 @@ export default function App() {
   );
 }
 
-function Home({ onSelect }: { onSelect: (q: Quest) => void }) {
+function Home({ onSelect, onSearch }: { onSelect: (q: Quest) => void; onSearch: (r: SearchResult) => void }) {
   return (
     <div className="detail">
       <Panel title="Find Your Current Quest">
@@ -210,7 +220,7 @@ function Home({ onSelect }: { onSelect: (q: Quest) => void }) {
             Enter the name of the main scenario quest you are on to see which expansion and patch it belongs to, and how
             much of the story remains.
           </p>
-          <SearchBox onSelect={onSelect} autoFocus large />
+          <SearchBox onSelect={onSearch} autoFocus large />
         </div>
       </Panel>
 

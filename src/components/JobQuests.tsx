@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   actionById,
   jobIcon,
@@ -15,17 +15,18 @@ import Panel, { Diamond } from './Panel';
 
 interface Props {
   job: Job | null;
+  highlight?: number;
   onSelectJob: (key: string) => void;
 }
 
 // The Job Quests section: a job picker, or one job's quest list with the actions each quest grants.
-export default function JobQuests({ job, onSelectJob }: Props) {
+export default function JobQuests({ job, highlight, onSelectJob }: Props) {
   // The index already lists every job, so the side picker only appears on a job's page.
   if (!job) return <JobIndex onSelectJob={onSelectJob} />;
   return (
     <div className="columns">
       <main>
-        <JobDetail key={job.key} job={job} />
+        <JobDetail key={job.key} job={job} highlight={highlight} />
       </main>
       <aside>
         <Panel title="Jobs" className="job-picker">
@@ -109,8 +110,16 @@ function JobBadges({ job }: { job: Job }) {
   );
 }
 
-function JobDetail({ job }: { job: Job }) {
+function JobDetail({ job, highlight }: { job: Job; highlight?: number }) {
   const [onlyUnlocks, setOnlyUnlocks] = useState(false);
+  const highlightRef = useRef<HTMLTableRowElement>(null);
+
+  // A quest picked from search: show the full list and bring its row into view.
+  useEffect(() => {
+    if (!highlight) return;
+    setOnlyUnlocks(false);
+    requestAnimationFrame(() => highlightRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  }, [highlight]);
   const role = roleOf(job);
   const actionCount = job.quests.reduce((n, q) => n + q.actions.length, 0);
   const visible = onlyUnlocks ? job.quests.filter((q) => q.actions.length || q.unlocksJob) : job.quests;
@@ -172,11 +181,11 @@ function JobDetail({ job }: { job: Job }) {
               <GroupRow label={`${job.baseClass.name} Quests`} icon={job.baseClass.icon} levels={levels(classQuests)} />
             )}
             {classQuests.map((q) => (
-              <QuestRow key={q.id} q={q} job={job} />
+              <QuestRow key={q.id} q={q} job={job} rowRef={q.id === highlight ? highlightRef : undefined} />
             ))}
             {jobQuests.length > 0 && <GroupRow label={`${job.name} Quests`} icon={job.icon} levels={levels(jobQuests)} />}
             {jobQuests.map((q) => (
-              <QuestRow key={q.id} q={q} job={job} />
+              <QuestRow key={q.id} q={q} job={job} rowRef={q.id === highlight ? highlightRef : undefined} />
             ))}
           </tbody>
         </table>
@@ -288,11 +297,11 @@ const classJobById = new Map(
   roles.flatMap((r) => r.jobs.flatMap((j) => [[j.icon, j], ...(j.baseClass ? [[j.baseClass.icon, j.baseClass]] : [])] as [number, { name: string; icon: number }][])),
 );
 
-function QuestRow({ q, job }: { q: JobQuest; job: Job }) {
+function QuestRow({ q, job, rowRef }: { q: JobQuest; job: Job; rowRef?: React.Ref<HTMLTableRowElement> }) {
   const unlocked = q.unlocksJob ? classJobById.get(q.unlocksJob) : undefined;
   const learner = q.fromClass && job.baseClass ? job.baseClass : job;
   return (
-    <tr>
+    <tr ref={rowRef} className={rowRef ? 'current' : undefined}>
       <td className="num">{q.level}</td>
       <td>
         <a className="link quest-link" href={jobQuestUrl(q)} target="_blank" rel="noreferrer">

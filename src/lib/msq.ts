@@ -122,7 +122,7 @@ export function questProgress(q: Quest) {
 
 // ---- Search ----
 
-const normalize = (s: string) =>
+export const normalize = (s: string) =>
   s
     .toLowerCase()
     .normalize('NFD')
@@ -134,19 +134,22 @@ const normalize = (s: string) =>
 
 const searchIndex = quests.map((q) => ({ q, name: normalize(q.name) }));
 
+// How well a normalized name matches a normalized search term: lower is better, null is no match.
+export function matchScore(name: string, term: string): number | null {
+  if (name === term) return 0;
+  if (name.startsWith(term)) return 1;
+  if (name.includes(term)) return 2;
+  if (term.split(' ').every((w) => name.includes(w))) return 3;
+  return null;
+}
+
 export function searchQuests(input: string, limit = 8): Quest[] {
   const term = normalize(input);
   if (!term) return [];
-  const words = term.split(' ');
   const scored: { q: Quest; score: number }[] = [];
   for (const { q, name } of searchIndex) {
-    let score: number;
-    if (name === term) score = 0;
-    else if (name.startsWith(term)) score = 1;
-    else if (name.includes(term)) score = 2;
-    else if (words.every((w) => name.includes(w))) score = 3;
-    else continue;
-    scored.push({ q, score });
+    const score = matchScore(name, term);
+    if (score !== null) scored.push({ q, score });
   }
   scored.sort((a, b) => a.score - b.score || a.q.name.length - b.q.name.length || a.q.step - b.q.step);
   // Per-class copies (e.g. three Gridania "Close to Home"s) are the same quest to the reader.
