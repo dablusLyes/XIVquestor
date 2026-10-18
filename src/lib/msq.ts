@@ -132,6 +132,35 @@ export const normalize = (s: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
+const searchIndex = quests.map((q) => ({ q, name: normalize(q.name) }));
+
+// How well a normalized name matches a normalized search term: lower is better, null is no match.
+export function matchScore(name: string, term: string): number | null {
+  if (name === term) return 0;
+  if (name.startsWith(term)) return 1;
+  if (name.includes(term)) return 2;
+  if (term.split(' ').every((w) => name.includes(w))) return 3;
+  return null;
+}
+
+export function searchQuests(input: string, limit = 8): Quest[] {
+  const term = normalize(input);
+  if (!term) return [];
+  const scored: { q: Quest; score: number }[] = [];
+  for (const { q, name } of searchIndex) {
+    const score = matchScore(name, term);
+    if (score !== null) scored.push({ q, score });
+  }
+  scored.sort((a, b) => a.score - b.score || a.q.name.length - b.q.name.length || a.q.step - b.q.step);
+  // Per-class copies (e.g. three Gridania "Close to Home"s) are the same quest to the reader.
+  const seen = new Set<string>();
+  const unique = scored.filter(({ q }) => {
+    const key = `${q.name}|${q.location}|${q.step}`;
+    return !seen.has(key) && seen.add(key);
+  });
+  return unique.slice(0, limit).map((s) => s.q);
+}
+
 // One representative quest per step (city/GC variants share a step; the first one wins).
 const firstAtStep = new Map<number, Quest>();
 for (const q of quests) if (!firstAtStep.has(q.step)) firstAtStep.set(q.step, q);

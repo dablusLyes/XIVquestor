@@ -1,10 +1,9 @@
 import { roles, type Job, type JobQuest } from './jobs';
-import { normalize, quests, type Quest } from './msq';
+import { matchScore, normalize, quests, searchQuests, type Quest } from './msq';
 
 export type SearchResult = { kind: 'msq'; quest: Quest } | { kind: 'job'; quest: JobQuest; job: Job };
 
-// Search only answers exact names (ignoring case, accents and punctuation): suggesting partial
-// matches would show players the names of quests they haven't reached yet.
+// Exact-name lookup (ignoring case, accents and punctuation), used when suggestions are off.
 const byName = new Map<string, SearchResult>();
 for (const quest of quests) {
   const key = normalize(quest.name);
@@ -25,4 +24,36 @@ for (const r of roles) {
 
 export function findQuest(input: string): SearchResult | null {
   return byName.get(normalize(input)) ?? null;
+}
+
+// ---- Live suggestions (SEARCH_SUGGESTIONS) ----
+
+// Class quests are indexed once, under the first job that lists them.
+const jobIndex: { quest: JobQuest; job: Job; name: string }[] = [];
+const seenJobQuests = new Set<number>();
+for (const r of roles) {
+  for (const job of r.jobs) {
+    for (const quest of job.quests) {
+      if (seenJobQuests.has(quest.id)) continue;
+      seenJobQuests.add(quest.id);
+      jobIndex.push({ quest, job, name: normalize(quest.name) });
+    }
+  }
+}
+
+// Main scenario and job quests together, best matches first (main scenario wins ties).
+export function searchAll(input: string, limit = 8): SearchResult[] {
+  const term = normalize(input);
+  if (!term) return [];
+  const scored: { r: SearchResult; score: number; len: number }[] = searchQuests(input, limit).map((q) => ({
+    r: { kind: 'msq', quest: q },
+    score: matchScore(normalize(q.name), term)!,
+    len: q.name.length,
+  }));
+  for (const { quest, job, name } of jobIndex) {
+    const score = matchScore(name, term);
+    if (score !== null) scored.push({ r: { kind: 'job', quest, job }, score: score + 0.5, len: quest.name.length });
+  }
+  scored.sort((a, b) => a.score - b.score || a.len - b.len);
+  return scored.slice(0, limit).map((s) => s.r);
 }
