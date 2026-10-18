@@ -1,46 +1,15 @@
 // Builds src/data/msq.json from Garland Tools.
 // Usage: node scripts/build-data.mjs   (responses are cached in scripts/.cache)
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { GT, cacheDir, cached, pool } from './garland.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const cacheDir = path.join(root, 'scripts', '.cache');
 const outFile = path.join(root, 'src', 'data', 'msq.json');
-const GT = 'https://www.garlandtools.org/db/doc';
 // Garland stores patches as numbers (2, 2.55, 3.56); keep sub-patches like 3.56 distinct.
 const patchId = (n) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
 const MSQ_GENRES = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
-
-async function cached(name, url) {
-  const file = path.join(cacheDir, name);
-  if (existsSync(file)) return JSON.parse(await readFile(file, 'utf8'));
-  for (let attempt = 1; ; attempt++) {
-    const res = await fetch(url);
-    if (res.ok) {
-      const text = await res.text();
-      await writeFile(file, text);
-      return JSON.parse(text);
-    }
-    if (attempt >= 4) throw new Error(`${res.status} ${url}`);
-    await new Promise((r) => setTimeout(r, 500 * attempt));
-  }
-}
-
-async function pool(items, size, fn) {
-  const out = new Array(items.length);
-  let next = 0;
-  await Promise.all(
-    Array.from({ length: size }, async () => {
-      while (next < items.length) {
-        const i = next++;
-        out[i] = await fn(items[i], i);
-      }
-    }),
-  );
-  return out;
-}
 
 await mkdir(cacheDir, { recursive: true });
 await mkdir(path.dirname(outFile), { recursive: true });

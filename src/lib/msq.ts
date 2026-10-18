@@ -48,7 +48,7 @@ export const totalSteps = Math.max(...quests.map((q) => q.step));
 const EXPANSION_META: Record<string, { short: string; key: string }> = {
   'A Realm Reborn': { short: 'ARR', key: 'arr' },
   Heavensward: { short: 'HW', key: 'hw' },
-  Stormblood: { short: 'SB', key: 'sb' },
+  Stormblood: { short: 'StB', key: 'sb' },
   Shadowbringers: { short: 'ShB', key: 'shb' },
   Endwalker: { short: 'EW', key: 'ew' },
   Dawntrail: { short: 'DT', key: 'dt' },

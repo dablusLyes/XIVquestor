@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import ExpansionBanners from './components/ExpansionBanners';
+import JobQuests from './components/JobQuests';
 import Panel, { Diamond } from './components/Panel';
 import QuestDetail from './components/QuestDetail';
 import SearchBox from './components/SearchBox';
@@ -16,34 +17,56 @@ import {
   totalSteps,
   type Quest,
 } from './lib/msq';
+import { jobByKey, type Job } from './lib/jobs';
 
-function questFromUrl(): Quest | null {
-  const id = Number(new URLSearchParams(location.search).get('quest'));
-  return questById.get(id) ?? null;
+// ?quest=<id> shows an MSQ quest; ?jobs shows the job list and ?jobs=<key> one job's quests.
+interface Route {
+  quest: Quest | null;
+  jobs: boolean;
+  job: Job | null;
+}
+
+function routeFromUrl(): Route {
+  const params = new URLSearchParams(location.search);
+  if (params.has('jobs')) return { quest: null, jobs: true, job: jobByKey.get(params.get('jobs') ?? '') ?? null };
+  return { quest: questById.get(Number(params.get('quest'))) ?? null, jobs: false, job: null };
 }
 
 export default function App() {
-  const [quest, setQuest] = useState<Quest | null>(questFromUrl);
+  const [route, setRoute] = useState<Route>(routeFromUrl);
+  const { quest, jobs, job } = route;
 
   useEffect(() => {
-    const onPop = () => setQuest(questFromUrl());
+    const onPop = () => setRoute(routeFromUrl());
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
   useEffect(() => {
-    document.title = quest ? `${quest.name} | XIVquestor` : 'XIVquestor | Main Scenario Progress';
-  }, [quest]);
+    document.title = quest
+      ? `${quest.name} | XIVquestor`
+      : job
+        ? `${job.name} Quests | XIVquestor`
+        : jobs
+          ? 'Job Quests | XIVquestor'
+          : 'XIVquestor | Main Scenario Progress';
+  }, [quest, jobs, job]);
 
   const select = useCallback((q: Quest) => {
-    setQuest(q);
+    setRoute({ quest: q, jobs: false, job: null });
     history.pushState(null, '', `?quest=${q.id}`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const selectJob = useCallback((key: string | null) => {
+    setRoute({ quest: null, jobs: true, job: key ? jobByKey.get(key) ?? null : null });
+    history.pushState(null, '', key ? `?jobs=${key}` : '?jobs');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   const goHome = (e: React.MouseEvent) => {
     e.preventDefault();
-    setQuest(null);
+    setRoute({ quest: null, jobs: false, job: null });
     history.pushState(null, '', location.pathname);
   };
 
@@ -89,6 +112,9 @@ export default function App() {
               {e.name}
             </button>
           ))}
+          <button type="button" className={`mainnav-jobs ${jobs ? 'active' : ''}`} onClick={() => selectJob(null)}>
+            Job Quests
+          </button>
         </div>
       </nav>
 
@@ -99,6 +125,20 @@ export default function App() {
               Home
             </a>
           </li>
+          {jobs && (
+            <>
+              <li aria-current={job ? undefined : 'page'}>
+                {job ? (
+                  <button type="button" onClick={() => selectJob(null)}>
+                    Job Quests
+                  </button>
+                ) : (
+                  'Job Quests'
+                )}
+              </li>
+              {job && <li aria-current="page">{job.name}</li>}
+            </>
+          )}
           {quest && current && (
             <>
               <li>
@@ -119,19 +159,23 @@ export default function App() {
       </div>
 
       <div className="wrap page">
-        <h1 className="pill">Main Scenario Progress</h1>
-        <div className="columns">
-          <main>
-            {quest ? (
-              <QuestDetail key={quest.id} quest={quest} onSelect={select} />
-            ) : (
-              <Home onSelect={select} />
-            )}
-          </main>
-          <aside>
-            <ExpansionBanners quest={quest} onSelect={select} />
-          </aside>
-        </div>
+        <h1 className="pill">{jobs ? 'Job Quests' : 'Main Scenario Progress'}</h1>
+        {jobs ? (
+          <JobQuests job={job} onSelectJob={selectJob} />
+        ) : (
+          <div className="columns">
+            <main>
+              {quest ? (
+                <QuestDetail key={quest.id} quest={quest} onSelect={select} />
+              ) : (
+                <Home onSelect={select} />
+              )}
+            </main>
+            <aside>
+              <ExpansionBanners quest={quest} onSelect={select} />
+            </aside>
+          </div>
+        )}
       </div>
 
       <footer className="footer">
