@@ -1,4 +1,5 @@
 import {
+  forksOf,
   garlandUrl,
   isBasePatch,
   latestPatch,
@@ -13,22 +14,27 @@ import {
   type Progress,
   type Quest,
 } from '../lib/msq';
+import { pathDoneBefore, setCurrent, setPathDone, stepFor, type Saved } from '../lib/progress';
 import Panel from './Panel';
 
 interface Props {
   quest: Quest;
+  saved: Saved;
+  onUpdate: (fn: (s: Saved) => Saved) => void;
   onSelect: (q: Quest) => void;
 }
 
-export default function QuestDetail({ quest, onSelect }: Props) {
-  const { expansion, patch, overall, inExpansion, inPatch, remaining } = questProgress(quest);
+export default function QuestDetail({ quest, saved, onUpdate, onSelect }: Props) {
+  const step = stepFor(quest, saved);
+  const { expansion, patch, overall, inExpansion, inPatch, remaining } = questProgress(quest, step);
+  const isCurrent = saved.current === quest.id;
   const base = isBasePatch(patch.id);
   const prev = quest.prev.map((id) => questById.get(id)!);
   const next = quest.next.map((id) => questById.get(id)!);
 
   return (
     <div className="detail">
-      <Panel title="Current Quest" aside={`Quest ${quest.step} of ${totalSteps}`}>
+      <Panel title="Current Quest" aside={`Quest ${step} of ${totalSteps}`}>
         <div className="quest-hero">
           <img className="quest-icon" src={msqIcon} alt="" width={72} height={72} />
           <div>
@@ -64,7 +70,77 @@ export default function QuestDetail({ quest, onSelect }: Props) {
           )}
         </p>
         {quest.revisedIn && <p className="quest-note">This quest was revised in Patch {quest.revisedIn}.</p>}
+        <div className="tracker">
+          {isCurrent ? (
+            <>
+              <span className="tracker-saved">
+                <img src={msqIconSmall} alt="" width={20} height={20} />
+                Your current quest
+              </span>
+              <span className="muted">Saved in this browser.</span>
+            </>
+          ) : (
+            <>
+              <button type="button" className="btn btn-gold" onClick={() => onUpdate((s) => setCurrent(s, quest))}>
+                Set as My Current Quest
+              </button>
+              <span className="muted">Saved in this browser, so the site remembers where you are.</span>
+            </>
+          )}
+        </div>
       </Panel>
+
+      {forksOf(quest).map(({ fork, branch }) => (
+        <Panel key={fork.join} title="Story Paths" aside={`${fork.branches.length} paths`}>
+          <p className="home-lead">
+            The story splits here into paths you can play in any order. Tick the ones you finished before this one so
+            your quest count stays right.
+          </p>
+          <table className="db-table paths">
+            <thead>
+              <tr>
+                <th>Path</th>
+                <th>Area</th>
+                <th className="num">Quests</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {fork.branches.map((ids, i) => {
+                const first = questById.get(ids[0])!;
+                const here = i === branch;
+                const done = !here && pathDoneBefore(fork, saved, branch, i);
+                return (
+                  <tr key={ids[0]} className={here ? 'current' : undefined}>
+                    <td>
+                      <span className="chain-name">
+                        <img src={msqIconSmall} alt="" width={20} height={20} />
+                        {first.name}
+                      </span>
+                    </td>
+                    <td>{first.location}</td>
+                    <td className="num">{ids.length}</td>
+                    <td className="status">
+                      {here ? (
+                        <>You are here</>
+                      ) : (
+                        <label className="check">
+                          <input
+                            type="checkbox"
+                            checked={done}
+                            onChange={(e) => onUpdate((s) => setPathDone(s, fork, branch, i, e.target.checked))}
+                          />
+                          Completed
+                        </label>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Panel>
+      ))}
 
       <Panel
         title="Main Scenario"
@@ -91,8 +167,8 @@ export default function QuestDetail({ quest, onSelect }: Props) {
         </div>
         <ol className="patch-bars">
           {expansion.patches.map((p) => {
-            const done = Math.min(Math.max(quest.step - p.first, 0), p.count);
-            const state = p.id === patch.id ? 'current' : quest.step > p.last ? 'done' : 'todo';
+            const done = Math.min(Math.max(step - p.first, 0), p.count);
+            const state = p.id === patch.id ? 'current' : step > p.last ? 'done' : 'todo';
             return (
               <li key={p.id} style={{ flexGrow: p.count }}>
                 <button
@@ -134,7 +210,7 @@ export default function QuestDetail({ quest, onSelect }: Props) {
           </thead>
           <tbody>
             {expansion.patches.map((p) => {
-              const state = quest.step > p.last ? 'done' : p.id === patch.id ? 'current' : 'todo';
+              const state = step > p.last ? 'done' : p.id === patch.id ? 'current' : 'todo';
               return (
                 <tr key={p.id} className={state}>
                   <td className="patch-id">{p.id}</td>
