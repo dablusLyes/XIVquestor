@@ -25,6 +25,13 @@ export interface Range {
   count: number;
 }
 
+// Story paths that can be played in either order before rejoining at `join`.
+// Each branch lists its quests in story order; together they fill one block of steps.
+export interface Fork {
+  join: number;
+  branches: number[][];
+}
+
 export interface ExpansionInfo extends Range {
   name: string;
   short: string;
@@ -37,6 +44,7 @@ const data = raw as {
   currentPatch: string;
   patches: Patch[];
   genres: { id: number; name: string; category: string }[];
+  forks: Fork[];
   quests: Quest[];
 };
 
@@ -44,6 +52,27 @@ export const quests: Quest[] = data.quests;
 export const generatedAt = new Date(data.generatedAt);
 export const questById = new Map(quests.map((q) => [q.id, q]));
 export const totalSteps = Math.max(...quests.map((q) => q.step));
+
+// Outer forks first, so a path inside another path is listed after the one containing it.
+const forkMembership = new Map<number, { fork: Fork; branch: number }[]>();
+for (const fork of data.forks) {
+  fork.branches.forEach((ids, branch) => {
+    for (const id of ids) {
+      const list = forkMembership.get(id) ?? [];
+      list.push({ fork, branch });
+      forkMembership.set(id, list);
+    }
+  });
+}
+for (const list of forkMembership.values()) {
+  const size = (m: { fork: Fork }) => m.fork.branches.flat().length;
+  list.sort((a, b) => size(b) - size(a));
+}
+
+/** The forks this quest is part of, with the index of its path in each. */
+export function forksOf(q: Quest) {
+  return forkMembership.get(q.id) ?? [];
+}
 
 const EXPANSION_META: Record<string, { short: string; key: string }> = {
   'A Realm Reborn': { short: 'ARR', key: 'arr' },
@@ -108,15 +137,17 @@ function progress(step: number, r: Range): Progress {
   return { done, total: r.count, pct: (done / r.count) * 100 };
 }
 
-export function questProgress(q: Quest) {
+// `step` is the quest's number in the reader's own playthrough (see stepFor), which can differ
+// from q.step inside a story fork.
+export function questProgress(q: Quest, step = q.step) {
   const { expansion, patch } = patchOf(q);
   return {
     expansion,
     patch,
-    overall: progress(q.step, { first: 1, last: totalSteps, count: totalSteps }),
-    inExpansion: progress(q.step, expansion),
-    inPatch: progress(q.step, patch),
-    remaining: totalSteps - q.step + 1,
+    overall: progress(step, { first: 1, last: totalSteps, count: totalSteps }),
+    inExpansion: progress(step, expansion),
+    inPatch: progress(step, patch),
+    remaining: totalSteps - step + 1,
   };
 }
 

@@ -409,6 +409,23 @@ kbd {
   border-radius: 3px;
 }
 .btn:hover { background: linear-gradient(#fff, #eaeaea); border-color: #888; }
+button.btn { cursor: pointer; }
+/* Primary action, in the gold of the Lodestone's headings. */
+.btn-gold { color: #3a2a06; background: linear-gradient(#f6dd92, #d9ae45); border-color: var(--gold-deep); }
+.btn-gold:hover { background: linear-gradient(#fae6a8, #e2bb57); border-color: #7d5b14; }
+
+/* ---- Personal tracker ---- */
+
+.tracker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); font-size: 12px; }
+.tracker-saved { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--gold-deep); }
+.paths { margin-top: 12px; }
+.check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.check input { margin: 0; accent-color: var(--gold-deep); }
+.resume { display: flex; gap: 14px; align-items: center; }
+.resume > img { flex: none; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.3)); }
+.resume-main { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.resume-name { font-family: var(--display); font-size: 20px; font-weight: 700; line-height: 1.2; }
+.resume .exp-bar-track { margin-top: 4px; }
 
 /* ---- Expansion banners (side column) ---- */
 

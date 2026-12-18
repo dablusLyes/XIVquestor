@@ -13,12 +13,14 @@ import {
   msqIconSmall,
   patchOf,
   questAtStep,
+  questProgress,
   questById,
   totalSteps,
   type Quest,
 } from './lib/msq';
 import { jobByKey, type Job } from './lib/jobs';
 import type { SearchResult } from './lib/search';
+import { savedQuest, setCurrent, stepFor, useSaved, type Saved } from './lib/progress';
 
 // ?quest=<id> shows an MSQ quest; ?jobs shows the job list and ?jobs=<key> one job's quests,
 // with &q=<id> highlighting one of them (set when a job quest is picked from search).
@@ -41,6 +43,7 @@ function routeFromUrl(): Route {
 export default function App() {
   const [route, setRoute] = useState<Route>(routeFromUrl);
   const { quest, jobs, job, highlight } = route;
+  const [saved, updateSaved] = useSaved();
 
   useEffect(() => {
     const onPop = () => setRoute(routeFromUrl());
@@ -71,9 +74,14 @@ export default function App() {
     if (!questId) window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
+  // Entering a main scenario quest in search means "this is where I am", so it is saved too.
   const onSearch = useCallback(
-    (r: SearchResult) => (r.kind === 'msq' ? select(r.quest) : selectJob(r.job.key, r.quest.id)),
-    [select, selectJob],
+    (r: SearchResult) => {
+      if (r.kind === 'job') return selectJob(r.job.key, r.quest.id);
+      updateSaved((s) => setCurrent(s, r.quest));
+      select(r.quest);
+    },
+    [select, selectJob, updateSaved],
   );
 
   const goHome = (e: React.MouseEvent) => {
@@ -83,6 +91,8 @@ export default function App() {
   };
 
   const current = quest ? patchOf(quest) : null;
+  // The side banners follow the quest on screen, or the reader's saved quest on the home page.
+  const bannerQuest = quest ?? savedQuest(saved);
 
   return (
     <>
@@ -176,13 +186,22 @@ export default function App() {
           <div className="columns">
             <main>
               {quest ? (
-                <QuestDetail key={quest.id} quest={quest} onSelect={select} />
+                <QuestDetail key={quest.id} quest={quest} saved={saved} onUpdate={updateSaved} onSelect={select} />
               ) : (
-                <Home onSelect={select} onSearch={onSearch} />
+                <Home
+                  saved={saved}
+                  onForget={() => updateSaved((s) => ({ ...s, current: null }))}
+                  onSelect={select}
+                  onSearch={onSearch}
+                />
               )}
             </main>
             <aside>
-              <ExpansionBanners quest={quest} onSelect={select} />
+              <ExpansionBanners
+                quest={bannerQuest}
+                step={bannerQuest ? stepFor(bannerQuest, saved) : 0}
+                onSelect={select}
+              />
             </aside>
           </div>
         )}
@@ -211,14 +230,46 @@ export default function App() {
   );
 }
 
-function Home({ onSelect, onSearch }: { onSelect: (q: Quest) => void; onSearch: (r: SearchResult) => void }) {
+interface HomeProps {
+  saved: Saved;
+  onForget: () => void;
+  onSelect: (q: Quest) => void;
+  onSearch: (r: SearchResult) => void;
+}
+
+function Home({ saved, onForget, onSelect, onSearch }: HomeProps) {
+  const mine = savedQuest(saved);
+  const step = mine ? stepFor(mine, saved) : 0;
+  const overall = mine ? questProgress(mine, step).overall : null;
   return (
     <div className="detail">
-      <Panel title="Find Your Current Quest">
+      {mine && overall && (
+        <Panel title="Your Current Quest" aside={`Quest ${step} of ${totalSteps}`}>
+          <div className="resume">
+            <img src={msqIcon} alt="" width={52} height={52} />
+            <div className="resume-main">
+              <p className="quest-cat">{patchOf(mine).expansion.name}</p>
+              <p className="resume-name">{mine.name}</p>
+              <div className="exp-bar-track" role="progressbar" aria-label="Main Scenario" aria-valuenow={Math.floor(overall.pct)} aria-valuemin={0} aria-valuemax={100}>
+                <span style={{ width: `${overall.pct}%` }} />
+              </div>
+            </div>
+          </div>
+          <div className="btn-row">
+            <button type="button" className="btn btn-gold" onClick={() => onSelect(mine)}>
+              Continue
+            </button>
+            <button type="button" className="btn" onClick={onForget}>
+              Forget This Quest
+            </button>
+          </div>
+        </Panel>
+      )}
+      <Panel title={mine ? 'Moved On? Enter Your New Quest' : 'Find Your Current Quest'}>
         <div className="home-search">
           <p className="home-lead">
             Enter the name of the main scenario quest you are on to see which expansion and patch it belongs to, and how
-            much of the story remains.
+            much of the story remains. Your quest is remembered in this browser.
           </p>
           <SearchBox onSelect={onSearch} autoFocus large />
         </div>

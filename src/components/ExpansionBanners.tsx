@@ -2,16 +2,17 @@ import { expansions, logoUrl, questAtStep, type Quest } from '../lib/msq';
 
 interface Props {
   quest: Quest | null;
+  step: number;
   onSelect: (q: Quest) => void;
 }
 
 // The side column of logo banners, one per expansion, marked with the reader's progress.
-export default function ExpansionBanners({ quest, onSelect }: Props) {
+export default function ExpansionBanners({ quest, step, onSelect }: Props) {
   return (
     <ul className="banners">
       {expansions.map((e) => {
-        const state = !quest ? 'idle' : quest.step > e.last ? 'done' : quest.step >= e.first ? 'current' : 'todo';
-        const pct = state === 'current' ? Math.floor(((quest!.step - e.first) / e.count) * 100) : 0;
+        const state = !quest ? 'idle' : step > e.last ? 'done' : step >= e.first ? 'current' : 'todo';
+        const pct = state === 'current' ? Math.floor(((step - e.first) / e.count) * 100) : 0;
         return (
           <li key={e.name}>
             <button type="button" className={`banner exp-${e.key} ${state}`} onClick={() => onSelect(questAtStep(e.first))}>
