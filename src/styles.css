@@ -419,6 +419,17 @@ button.btn { cursor: pointer; }
 .tracker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); font-size: 12px; }
 .tracker-saved { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--gold-deep); }
 .paths { margin-top: 12px; }
+
+/* Story fork path bars (reuse the patch bar look) */
+.path-bars { margin-top: 4px; padding: 2px 12px 12px; background: var(--row); border: 1px solid var(--line); border-radius: 3px; }
+.path-bars .patch-bars-head { margin: 10px 0 6px; }
+.path-bars .patch-bars { gap: 6px; }
+.path-bars .patch-bars li { min-width: 72px; }
+.path-bar-label { display: flex; justify-content: space-between; gap: 6px; min-width: 0; }
+.path-bar-area { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.path-bar-count { flex: none; font-variant-numeric: tabular-nums; }
+.path-bar-check { margin-right: 4px; font-weight: 700; color: var(--gold-deep); }
+.path-bar.done .patch-bar-id { color: var(--text); }
 .check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .check input { margin: 0; accent-color: var(--gold-deep); }
 .resume { display: flex; gap: 14px; align-items: center; }

@@ -11,10 +11,11 @@ import {
   questProgress,
   totalSteps,
   wikiUrl,
+  type Fork,
   type Progress,
   type Quest,
 } from '../lib/msq';
-import { pathDoneBefore, setCurrent, setPathDone, stepFor, type Saved } from '../lib/progress';
+import { branchOrder, pathDoneBefore, setCurrent, setPathDone, stepFor, type Saved } from '../lib/progress';
 import Panel from './Panel';
 
 interface Props {
@@ -96,6 +97,7 @@ export default function QuestDetail({ quest, saved, onUpdate, onSelect }: Props)
             The story splits here into paths you can play in any order. Tick the ones you finished before this one so
             your quest count stays right.
           </p>
+          <PathBars fork={fork} branch={branch} quest={quest} saved={saved} onSelect={onSelect} />
           <table className="db-table paths">
             <thead>
               <tr>
@@ -282,6 +284,84 @@ function ExpBar({ label, p }: { label: string; p: Progress }) {
       <div className="exp-bar-track" role="progressbar" aria-label={label} aria-valuenow={Math.floor(p.pct)} aria-valuemin={0} aria-valuemax={100}>
         <span style={{ width: `${p.pct}%` }} />
       </div>
+    </div>
+  );
+}
+
+// One mini EXP bar per path of a fork, side by side in the order this reader plays them,
+// each as wide as its quest count, like the patch bars of the Main Scenario panel.
+function PathBars({
+  fork,
+  branch,
+  quest,
+  saved,
+  onSelect,
+}: {
+  fork: Fork;
+  branch: number;
+  quest: Quest;
+  saved: Saved;
+  onSelect: (q: Quest) => void;
+}) {
+  const order = branchOrder(fork, saved);
+  const here = order.indexOf(branch);
+  const doneIn = (i: number) => {
+    const pos = order.indexOf(i);
+    if (pos < here) return fork.branches[i].length;
+    if (pos > here) return 0;
+    return Math.max(fork.branches[i].indexOf(quest.id), 0);
+  };
+  const total = fork.branches.reduce((n, ids) => n + ids.length, 0);
+  const done = order.reduce((n, i) => n + doneIn(i), 0);
+  const pct = (done / total) * 100;
+
+  return (
+    <div className="path-bars">
+      <div className="patch-bars-head">
+        <span className="exp-bar-label">Path Progress</span>
+        <span className="exp-bar-value">
+          {done} / {total}
+          <b>{Math.floor(pct)}%</b>
+        </span>
+      </div>
+      <ol className="patch-bars">
+        {order.map((i, pos) => {
+          const ids = fork.branches[i];
+          const first = questById.get(ids[0])!;
+          const n = doneIn(i);
+          const state = i === branch ? 'current' : pos < here ? 'done' : 'todo';
+          return (
+            <li key={ids[0]} style={{ flexGrow: ids.length }}>
+              <button
+                type="button"
+                className={`patch-bar path-bar ${state}`}
+                title={`${first.name}, ${first.location ?? 'Unknown area'} (${ids.length} quests)`}
+                onClick={() => onSelect(first)}
+              >
+                <span
+                  className="exp-bar-track"
+                  role="progressbar"
+                  aria-label={first.name}
+                  aria-valuenow={n}
+                  aria-valuemin={0}
+                  aria-valuemax={ids.length}
+                >
+                  <span style={{ width: `${(n / ids.length) * 100}%` }} />
+                </span>
+                <span className="patch-bar-id path-bar-label">
+                  <span className="path-bar-area">
+                    {state === 'done' && <span className="path-bar-check" aria-hidden="true">✓</span>}
+                    {first.location ?? first.name}
+                  </span>
+                  <span className="path-bar-count">
+                    {n}/{ids.length}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }
